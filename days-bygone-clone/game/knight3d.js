@@ -69,9 +69,15 @@ export function initKnight3D(canvas, onReady) {
   key.castShadow = true;
   key.shadow.mapSize.set(512, 512);
   scene.add(key);
+  // тёплый контровой свет, чтобы камень читался объёмом
   const rim = new THREE.DirectionalLight(0x88aaff, 1.9); rim.position.set(-3, 2, -3); scene.add(rim);
   // фронтальный заполняющий: без него нагрудник и ноги уходят в чёрный силуэт
   const fill = new THREE.DirectionalLight(0xa8bce8, 1.85); fill.position.set(0.2, 0.4, 4); scene.add(fill);
+  // тёплый прожектор сверху-слева: «витрина на продажу» — фигура читается сразу
+  const spot = new THREE.SpotLight(0xffd9a0, 1.9, 12, Math.PI / 7, 0.5, 1);
+  spot.position.set(2.2, 4.2, 2.6);
+  spot.target.position.set(0, 1.1, 0);
+  scene.add(spot); scene.add(spot.target);
 
   // тёплое световое пятно-«факел» снизу (мерцает в цикле)
   const torch = new THREE.PointLight(0xffa040, 1.4, 6, 1.6);
@@ -123,7 +129,13 @@ export function initKnight3D(canvas, onReady) {
   loader.setMeshoptDecoder(MeshoptDecoder);
   loader.load(MODEL_URL, (gltf) => {
     const model = gltf.scene;
-    model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    model.traverse((o) => {
+      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+      // ассет тёмной стали, а витрина ночная: чуть поднимаем альбедо и силу
+      // отражений, чтобы доспех читался, не превращаясь в силуэт
+      if (o.material && o.material.color) o.material.color.multiplyScalar(1.28);
+      if (o.material && o.material.envMapIntensity !== undefined) o.material.envMapIntensity = 1.35;
+    });
     scene.add(model);
 
     // анимации из GLB (Idle / Walk / Attack / Hit ...)
@@ -216,7 +228,7 @@ export function initKnight3D(canvas, onReady) {
     const bob = Math.sin(t * 0.9) * 0.03;
     camera.position.set(Math.sin(angle) * dist, center.y + dist * 0.18 + bob, Math.cos(angle) * dist);
     camera.lookAt(center);
-    torch.intensity = 1.2 + Math.sin(t * 7.3) * 0.18 + Math.sin(t * 11.7) * 0.12;
+    torch.intensity = 0.95 + Math.sin(t * 7.3) * 0.14 + Math.sin(t * 11.7) * 0.10;
     // пыль дрейфует вверх и вспыхивает
     const pos = dust.geometry.attributes.position;
     for (let i = 0; i < DUST; i++) {

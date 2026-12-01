@@ -53,7 +53,7 @@ async function toggleKnight3D() {
     else if (!knight3dLoading) {
       knight3dLoading = true;
       try {
-        const { initKnight3D } = await import("./knight3d.js?v=6");
+        const { initKnight3D } = await import("./knight3d.js?v=8");
         knight3d = initKnight3D(three, (ok) => {
           if (!ok) { // WebGL недоступен — вернуть 2D-куклу
             three.style.display = 'none'; doll.style.display = 'block';
