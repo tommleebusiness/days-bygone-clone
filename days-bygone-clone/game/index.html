@@ -64,7 +64,8 @@
   .up { background:#2e2313; border:2px solid #7a5c30; border-radius:3px; padding:4px 6px;
     flex:0 0 auto; width:96px; cursor:pointer; text-align:center;
     font-size:11px; line-height:1.25; transition:transform .06s; }
-  .up .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .up .t { white-space:normal; overflow:hidden; overflow-wrap:break-word;
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.15; }
   .up:hover { transform:translateY(-2px); border-color:#c9a44f; }
   .up:active { transform:translateY(0); }
   .up.no { opacity:.45; cursor:default; border-color:#4a3a22; }
@@ -74,7 +75,8 @@
   .up .t { color:#f4c542; font-weight:bold; font-size:11px; }
   .up .lvl { color:#9a8763; font-size:9px; }
   .up .cost { color:#7fc97f; }
-  .up .desc { color:#b0a184; font-size:9px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .up .desc { color:#c2b08e; font-size:9px; white-space:normal; overflow-wrap:break-word;
+    overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-height:1.2; }
   /* --- оверлеи --- */
   .overlay { position:fixed; inset:0; z-index:10; background:rgba(8,5,2,.88);
     display:flex; flex-direction:column; align-items:center; justify-content:center;
@@ -639,6 +641,6 @@ body.short #questModal{padding:4px}
   </div>
 </div>
 
-<script type="module" src="main.js?v=166"></script>
+<script type="module" src="main.js?v=168"></script>
 </body>
 </html>

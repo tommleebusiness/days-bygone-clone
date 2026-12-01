@@ -685,10 +685,19 @@ export function initWorld3D(canvas, camSpec) {
   }));
   scene.add(stars);
 
-  // луна с ореолом
+  // луна: плоский диск + МЯГКИЙ ореол на спрайт-плоскости с радиальным градиентом.
+  // Было: ореол — полупрозрачная СФЕРА r=38. У её силуэта мгновенный переход
+  // (замер по кадру: яркость 57 → 27 за два пикселя), из-за чего вокруг луны
+  // читалось жёсткое тёмное кольцо. Теперь кромки нет — плавное затухание.
   const moonPos = new THREE.Vector3(W - 124, -60, -170);
-  add(scene, SPH(26, 20), new THREE.MeshBasicMaterial({ color: 0xfff3d4 }), moonPos.x, moonPos.y, moonPos.z);
-  const halo = add(scene, SPH(38, 16), new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.10 }), moonPos.x, moonPos.y, moonPos.z);
+  add(scene, SPH(26, 20), new THREE.MeshBasicMaterial({ color: 0xfff3d4, fog: false }),
+    moonPos.x, moonPos.y, moonPos.z);
+  const halo = add(scene, G('moonhalo', () => new THREE.PlaneGeometry(118, 118)),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe6a8, map: makeRadialTexture(128, 0.04, 3.4),
+        transparent: true, opacity: 0.30, depthWrite: false, fog: false,
+        blending: THREE.AdditiveBlending,
+      }), moonPos.x, moonPos.y, moonPos.z - 2);
 
   // Слои воздушной перспективы: полупрозрачные полосы перед горами —
   // отделяют хребты друг от друга (глубина без тумана на всю сцену)
@@ -840,7 +849,8 @@ export function initWorld3D(canvas, camSpec) {
       }
 
       stars.rotation.z = Math.sin(t * 0.02) * 0.01;
-      halo.material.opacity = 0.08 + Math.sin(t * 0.9) * 0.02;
+      // ореол луны: теперь аддитивная спрайт-плоскость, базовая непрозрачность выше
+      halo.material.opacity = 0.28 + Math.sin(t * 0.9) * 0.05;
 
       // --- деревья покачиваются (2 слоя частот: ствол + крона)
       for (const tr of trees) {
