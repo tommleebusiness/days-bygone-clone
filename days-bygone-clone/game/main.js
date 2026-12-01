@@ -13,16 +13,16 @@ import * as torchFx from "./fx/small-torch.js?v=4";
 
 import { BAL, fmt, bowCost, fireRateCost, multishotCost, critCost, pierceCost, bowDmg,
          enemyGap, waveCount }
-  from "./balance.js?v=4";
+  from "./balance.js?v=5";
 import { hex } from "./vendor/pixelfx/core/color.js?v=2";
-import { drawSky, drawGround, drawCastle, drawArcher, drawEnemy, drawSun, drawClouds, drawScenery } from "./sprites.js?v=14";
+import { drawSky, drawGround, drawCastle, drawArcher, drawEnemy, drawSun, drawClouds, drawScenery } from "./sprites.js?v=15";
 import { STRUCT_DEFS, createStructures, updateStructures, drawStructures, drawProjectiles,
          structCost, structCd, MAX_STRUCT_LVL }
   from "./structures.js?v=13";
 import { rollItem, rollDrop, itemSellPrice, describeItem, createInventory, equipBonuses, drawLootDrop,
   SLOT_ORDER, SLOT_NAMES, UNIQUES }
   from "./loot.js?v=4";
-import { BOSS_TYPES, bossForDay, isBossDay } from "./bosses.js?v=1";
+import { BOSS_TYPES, bossForDay, isBossDay } from "./bosses.js?v=2";
 import { initAudio, sfx, musicStart, musicStop, musicScene, toggleMusic, toggleSfx,
          isMusicOn, isSfxOn, audioState } from "./audio.js?v=3";
 import { initMonetization, onMonetization, IAP_ITEMS, REWARDED, priceOf, isOwned, markOwned,
@@ -95,7 +95,7 @@ const world3dCanvas = document.getElementById('world3d');
 let world3d = null, world3dReady = false, world3dOff = false;
 function bootWorld3D() {
   if (world3d || world3dOff || !world3dCanvas || !window.WebGLRenderingContext) return;
-  import('./world3d.js?v=26').then(m => {
+  import('./world3d.js?v=33').then(m => {
     world3d = m.initWorld3D(world3dCanvas, { w: W, h: H, groundY: GROUND, wallX: WALL_X });
     if (world3d) {
       world3dReady = true;
@@ -2495,7 +2495,9 @@ function beginSiege() {
   const restored = loadGame();
   saveReady = true;                  // теперь можно писать прогресс
   state.running = true;
-  state.castleHp = maxCastleHp(); // полный HP на старте сессии
+  // Полные стены — только для НОВОЙ осады. При продолжении HP берём из сейва,
+  // иначе перезагрузка страницы работала как бесплатный ремонт.
+  if (!restored) state.castleHp = maxCastleHp();
   buildShop(); buildTree(); buildInventoryUI(); buildStructShop(); updateHud();
   musicStart('battle');
   toast(restored ? `💾 Осада продолжена: день ${state.day}` : 'Волна приближается с востока!');

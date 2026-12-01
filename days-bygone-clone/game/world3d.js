@@ -13,6 +13,7 @@
 
 import * as THREE from "./vendor/three/three.module.min.js";
 import { makeUnit } from "./enemies3d.js?v=8";
+import { attachPostFX, makeDetailTextures, makeRadialTexture } from "./gfx-post.js?v=4";
 
 const GROUND_Y = 296;            // линия земли в координатах игры
 const WALL_X = 100;              // правый край стены в игре
@@ -97,6 +98,23 @@ export function initWorld3D(canvas, camSpec) {
   cam.lookAt(W / 2, -H / 2, 0);
   cam.updateProjectionMatrix();
 
+  // ---------- КИНЕМАТОГРАФИЧНЫЙ ПАЙПЛАЙН ----------
+  // Композер: bloom (огонь/криты/молния) → ACES-вывод → FXAA → плёночный грейд
+  // (тёплые света / холодные тени, контраст, виньетка, зерно).
+  // Если не поднялся — мир продолжает рисоваться напрямую.
+  const postFX = attachPostFX(renderer, scene, cam, {
+    maxPixelRatio: 1.4,
+    bloom: { strength: 0.42, radius: 0.62, threshold: 0.80 },
+    grade: { uVig: 0.30, uSat: 1.06, uContrast: 1.05, uGrain: 0.012 },
+  });
+  window.__world3dPost = { enabled: !!postFX.enabled, error: postFX.error || null };
+  // отладочный доступ из консоли: настройка bloom/грейда и подмена материалов на живом кадре
+  window.__gfx = {
+    postFX, scene, cam, renderer, canvas,
+    // кадр в dataURL сразу после рендера (для замеров и скриншотов)
+    snap: () => { if (postFX.enabled) postFX.render(); else renderer.render(scene, cam); return canvas.toDataURL('image/png'); },
+  };
+
   // ================= СВЕТ =================
   // Меньше «плоской» заливки, больше направленного света → появляется объём
   scene.add(new THREE.HemisphereLight(0xb8c8f0, 0x241c30, 1.1));
@@ -162,7 +180,17 @@ export function initWorld3D(canvas, camSpec) {
   // уходит вдаль и навстречу камере. При наклонённой камере видно ЕЁ
   // ПОВЕРХНОСТЬ (а не набор полос), поэтому сцена читается как поле боя.
   const GROUND_D = 260;                                  // глубина поля
-  const groundTop = add(land, BOX(W * 2.4, 8, GROUND_D), M(0x4e6a30, { rough: 0.95 }),
+  // Деталь-текстура земли: процедурная albedo + normal, без внешних файлов.
+  // Возвращает «материальность» большой плите — перестаёт быть плоской заливкой.
+  let groundMat = M(0x4e6a30, { rough: 0.95 });
+  try {
+    const det = makeDetailTextures({ kind: 'grass', size: 256, repeatX: 34, repeatY: 9, bump: 2.6, aniso: 4 });
+    groundMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, roughness: 0.97, metalness: 0.0,
+      map: det.map, normalMap: det.normalMap, normalScale: new THREE.Vector2(1.0, 1.0),
+    });
+  } catch (e) { /* остаёмся на плоской заливке */ }
+  const groundTop = add(land, BOX(W * 2.4, 8, GROUND_D), groundMat,
     W * 0.5, -GROUND_Y - 4, -GROUND_D / 2 + 58);
   groundTop.receiveShadow = true;              // тени врагов и замка ложатся на поле
   // передний торец плиты (грунт под травой) — виден у нижней кромки
@@ -391,6 +419,24 @@ export function initWorld3D(canvas, camSpec) {
     add(archer, CONE(3.2, 4), armor, 0, 25, 0);
     const armL = add(archer, BOX(2.2, 8, 2.2), armor, -4.8, 14, 0);
     const armR = add(archer, BOX(2.2, 8, 2.2), armor, 4.8, 14, 0);
+    // ---------- ДЕТАЛИ ОБРАЗА ----------
+    // Наплечники: скруглённые пластины поверх плеч.
+    add(archer, SPH(2.4, 10), M(0xe8eef8, { metal: 0.8, rough: 0.25, emissive: 0x2c3440, ei: 0.9 }),
+      -5.0, 17.6, 0);
+    add(archer, SPH(2.4, 10), M(0xe8eef8, { metal: 0.8, rough: 0.25, emissive: 0x2c3440, ei: 0.9 }),
+      5.0, 17.6, 0);
+    // Пояс с пряжкой.
+    add(archer, BOX(8.4, 1.8, 5), M(0x6b4a22, { rough: 0.8 }), 0, 9.4, 0);
+    add(archer, BOX(2.2, 1.5, 0.6), M(0xd8b25a, { metal: 0.9, rough: 0.3, emissive: 0x3a2a08, ei: 0.8 }),
+      0, 9.4, 2.7);
+    // Колчан за спиной: три стрелы с оперением (виден всегда, стрела на луке — только при натяге).
+    add(archer, CYL(1.9, 2.4, 9, 8), M(0x5a3a1c, { rough: 0.9 }), -3.6, 14.5, -3.2, 0.16, 0, 0.28);
+    for (let i = 0; i < 3; i++) {
+      const ax = -4.2 + i * 0.7, ay = 19.6 - i * 0.25;
+      add(archer, CYL(0.24, 0.24, 6, 5), M(0xa8845a, { rough: 0.8 }), ax, ay, -3.2, 0.16, 0, 0.28);
+      add(archer, BOX(1.5, 1.1, 0.35), M([0xd25040, 0xe8c04a, 0x6fa0d8][i], { rough: 0.7 }),
+        ax, ay + 3.1, -3.05, 0.16, 0, 0.28);
+    }
     // ---------- ЛУК (крупный и читаемый) ----------
     // Дуга: тор-полуокружность радиусом 11 в плоскости XY. Стоит ТОРЦОМ
     // к камере, поэтому раньше был почти невидим — поворачиваем на 90° по Y,
@@ -409,17 +455,21 @@ export function initWorld3D(canvas, camSpec) {
     const stringMat = M(0xfff4d8, { rough: 0.3, emissive: 0x666050, ei: 0.9 });
     const strA = add(bow, BOX(0.6, 1, 0.6), stringMat, 0, 0, 0);
     const strB = add(bow, BOX(0.6, 1, 0.6), stringMat, 0, 0, 0);
-    // стрела: ДРЕВКО толще и светлее, наконечник с подсветкой — читается в бою
-    const shaftM = M(0xffe8b8, { rough: 0.4, emissive: 0x4a3a18, ei: 0.7 });
-    add(bow, CYL(0.9, 0.9, 34, 6), shaftM, 11, 0, 0, 0, 0, Math.PI / 2);
-    const tipM = M(0xfff0f8, { metal: 0.8, rough: 0.2, emissive: 0x666070, ei: 1.0 });
-    add(bow, CONE(2.4, 7, 6), tipM, 31, 0, 0, 0, 0, -Math.PI / 2);
-    // оперение: два пера по бокам
-    add(bow, BOX(5, 0.7, 3.4), M(0xd25040, { emissive: 0x30100c, ei: 0.6 }), -3, 0, 0);
-    add(bow, BOX(5, 3.4, 0.7), M(0xd25040, { emissive: 0x30100c, ei: 0.6 }), -3, 0, 0);
-    // рукоять
-    add(bow, BOX(3, 6, 3), M(0x4a3420, { rough: 0.8 }), 5.5, 0, 0);
-    bow.userData = { limb, strA, strB };
+    // стрела: видна ТОЛЬКО когда лук натянут (иначе торчала постоянно).
+        // Все части стрелы — в отдельной группе, чтобы управлять видимостью.
+        const arrowGrp = new THREE.Group();
+        bow.add(arrowGrp);
+        const shaftM = M(0xffe8b8, { rough: 0.4, emissive: 0x4a3a18, ei: 0.7 });
+        add(arrowGrp, CYL(0.9, 0.9, 34, 6), shaftM, 11, 0, 0, 0, 0, Math.PI / 2);
+        const tipM = M(0xfff0f8, { metal: 0.8, rough: 0.2, emissive: 0x666070, ei: 1.0 });
+        add(arrowGrp, CONE(2.4, 7, 6), tipM, 31, 0, 0, 0, 0, -Math.PI / 2);
+        // оперение: два пера по бокам
+        add(arrowGrp, BOX(5, 0.7, 3.4), M(0xd25040, { emissive: 0x30100c, ei: 0.6 }), -3, 0, 0);
+        add(arrowGrp, BOX(5, 3.4, 0.7), M(0xd25040, { emissive: 0x30100c, ei: 0.6 }), -3, 0, 0);
+        arrowGrp.visible = false;                  // в покое стрелы нет
+        // рукоять
+        add(bow, BOX(3, 6, 3), M(0x4a3420, { rough: 0.8 }), 5.5, 0, 0);
+        bow.userData = { limb, strA, strB, arrowGrp };
     archer.add(bow);
     // плащ
     const cape = add(archer, BOX(9, 15, 1.2), M(0x7a2f2f, { rough: 0.9 }), -1.5, 10, -2.4);
@@ -534,19 +584,35 @@ export function initWorld3D(canvas, camSpec) {
   // ================= ГОРЫ / НЕБО =================
   const far = new THREE.Group();
   scene.add(far);
-  // Дальний и ближний хребты: конусы с одним основанием на горизонте,
-  // цвета разведены по слоям — читается atmospheric perspective
-  for (let i = 0; i < 16; i++) {
-    const x = i * 62 - 120;
-    const h = 90 + rnd() * 120;
-    add(far, CONE(52 + rnd() * 30, h, 5), M(i % 3 ? 0x4a4266 : 0x5a4e78, { flat: true, rough: 1 }),
-      x, -GROUND_Y + h / 2 - 26, -150);
-  }
-  for (let i = 0; i < 14; i++) {
-    const x = i * 74 - 80;
-    const h = 60 + rnd() * 70;
-    add(far, CONE(60 + rnd() * 26, h, 5), M(i % 3 ? 0x383052 : 0x453a60, { flat: true, rough: 1 }),
-      x, -GROUND_Y + h / 2 - 20, -130);
+  // Хребты: конусы с наклоном вершин и разной шириной — силуэт живой,
+  // а не «частокол одинаковых пирамид». Дальний слой светлее (воздушная
+  // перспектива), ближний темнее. Вершины высоких — со снежными шапками.
+  const mtMat = (c) => M(c, { flat: true, rough: 1 });
+  const ridgeSpecs = [
+    // z, цветA, цветB, кол-во, шаг, базаY, высота min..max, радиус
+    { z: -150, cA: 0x4a4266, cB: 0x565080, n: 16, step: 62, x0: -120, yb: -26, hMin: 78, hMax: 205, rMin: 46, rMax: 78, cap: 0.55 },
+    { z: -130, cA: 0x383052, cB: 0x453a60, n: 14, step: 74, x0: -80, yb: -20, hMin: 55, hMax: 130, rMin: 52, rMax: 84, cap: 0 },
+  ];
+  for (const sp of ridgeSpecs) {
+    for (let i = 0; i < sp.n; i++) {
+      // шаг с дрожанием — горы не выстроены по линейке
+      const x = sp.x0 + i * sp.step + (rnd() - 0.5) * sp.step * 0.55;
+      const t01 = rnd();
+      // высота со «средним» уклоном: чаще средние, редко очень высокие
+      const h = sp.hMin + (sp.hMax - sp.hMin) * (0.35 * t01 + 0.65 * rnd() * rnd());
+      const r = sp.rMin + rnd() * (sp.rMax - sp.rMin);
+      const m = mtMat(i % 3 ? sp.cA : sp.cB);
+      const peak = add(far, CONE(r, h, 6), m,
+        x, -GROUND_Y + h / 2 + sp.yb, sp.z,
+        0, rnd() * Math.PI, (rnd() - 0.5) * 0.16);   // наклон вершины
+      // снежная шапка: конус того же профиля, сдвинутый к вершине
+      if (sp.cap && h > sp.hMin + (sp.hMax - sp.hMin) * 0.55) {
+        const capH = h * 0.26;
+        add(far, CONE(r * 0.30, capH, 6), M(0xdfe6f5, { flat: true, rough: 1 }),
+          x, -GROUND_Y + h + sp.yb - capH / 2 - 1, sp.z + 0.6,
+          0, peak.rotation.y, peak.rotation.z);
+      }
+    }
   }
   // лес на горизонте
   for (let i = 0; i < 26; i++) {
@@ -587,7 +653,7 @@ export function initWorld3D(canvas, camSpec) {
   const wxPos = new Float32Array(WX_MAX * 3);
   for (let i = 0; i < WX_MAX; i++) {
     wxPos[i * 3] = (rnd() * 2 - 1) * W * 0.9 + W * 0.5;
-    wxPos[i * 3 + 1] = -rnd() * H;
+    wxPos[i * 3 + 1] = -rnd() * H;      // по всей высоте кадра (0..-H)
     wxPos[i * 3 + 2] = 40 + rnd() * 60;
   }
   const wxGeo = new THREE.BufferGeometry();
@@ -633,11 +699,15 @@ export function initWorld3D(canvas, camSpec) {
       W * 0.5, hazeY, -165 + i * 18);
   }
 
-  // тёплое свечение у горизонта — плоский диск (не полусфера, чтобы не
-  // торчал «куполом» посреди горного хребта)
-  const glow = add(scene, G('glowdisc', () => new THREE.CircleGeometry(130, 24)),
-    new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.07, fog: false, depthWrite: false }),
-    W * 0.55, -GROUND_Y + 6, -180);
+  // тёплое свечение у горизонта — мягкий радиальный градиент.
+  // Раньше это был плоский диск с opacity 0.07: после цветокоррекции его
+  // резкая кромка читалась как тёмно-красная дуга над полосой улучшений.
+  const glow = add(scene, G('glowdisc', () => new THREE.CircleGeometry(170, 32)),
+    new THREE.MeshBasicMaterial({
+      color: 0xff9a3c, map: makeRadialTexture(128, 0.35, 2.0),
+      transparent: true, opacity: 0.30, fog: false, depthWrite: false,
+    }),
+    W * 0.55, -GROUND_Y - 10, -180);
 
   // ================= АНИМАЦИЯ =================
   let t = 0, lastStructSig = '';
@@ -681,6 +751,12 @@ export function initWorld3D(canvas, camSpec) {
           node.position.set((ax + bx) / 2, (ay + by) / 2, 0);
           node.scale.set(0.5, len, 0.5);
           node.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
+        }
+        // стрела на тетиве: только при натяжении, смещается вместе с тетивой
+        if (BW.arrowGrp) {
+          const nocked = pull > 0.08 && !state.recoil;
+          BW.arrowGrp.visible = nocked;
+          if (nocked) BW.arrowGrp.position.set(nockX - 2, 0, 0.4);
         }
       }
       if (U.cape) U.cape.rotation.x = 0.12 + Math.sin(t * 3.1) * 0.08 + (state.recoil || 0) * 0.6;
@@ -784,9 +860,11 @@ export function initWorld3D(canvas, camSpec) {
         const drift = isSnow ? 12 : 18;
         for (let i = 0; i < WX_MAX; i++) {
           const iy = i * 3 + 1;
-          arr[iy] += speed * dt;
+          // ВАЖНО: в этом мире Y инвертирован (worldY = -gameY): верх кадра — 0,
+          // низ — отрицательные значения. Поэтому «падать» = уменьшать y.
+          arr[iy] -= speed * dt;
           arr[i * 3] += Math.sin(t * 1.5 + i) * drift * dt;
-          if (arr[iy] > 0) { arr[iy] = -H - Math.random() * 40; arr[i * 3] = (Math.random() * 2 - 1) * W * 0.9 + W * 0.5; }
+          if (arr[iy] < -H - 20) { arr[iy] = 0 + Math.random() * 6; arr[i * 3] = (Math.random() * 2 - 1) * W * 0.9 + W * 0.5; }
         }
         wxGeo.attributes.position.needsUpdate = true;
         wxMat.size = isSnow ? 4.2 : 2.6;
@@ -800,18 +878,23 @@ export function initWorld3D(canvas, camSpec) {
       const cw = Math.max(1, w || canvas.clientWidth);
       const ch = Math.max(1, h || canvas.clientHeight);
       renderer.setSize(cw, ch, false);
+      if (postFX.enabled) postFX.resize(cw, ch);
       // вертикальный FOV фиксирован, поэтому высота видимой области = H,
       // а ширина = H * (cw/ch). Игровая плоскость центрируется по X.
       cam.aspect = cw / ch;
       cam.updateProjectionMatrix();
     },
-    render() { renderer.render(scene, cam); },
+    render() { if (postFX.enabled) postFX.render(); else renderer.render(scene, cam); },
     /** снимок кадра сразу после рендера (до очистки буфера браузером) */
-    snapshot() { renderer.render(scene, cam); return canvas.toDataURL('image/png'); },
+    snapshot() {
+      if (postFX.enabled) postFX.render(); else renderer.render(scene, cam);
+      return canvas.toDataURL('image/png');
+    },
     dispose() {
       scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { Array.isArray(o.material) ? o.material.forEach(m => m.dispose()) : o.material.dispose(); } });
+      if (postFX.enabled) postFX.dispose();
       renderer.dispose();
     },
-    _dbg: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+    _dbg: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, post: !!postFX.enabled }),
   };
 }

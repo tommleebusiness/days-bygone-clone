@@ -8,6 +8,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a1410">
 <title>Дни Минувшие — Осада</title>
+<!-- importmap: аддоны three (композер пост-обработки) импортируют "three" по имени.
+     Оба пути (относительный ./vendor/three/... и голый "three") резолвятся в один
+     и тот же URL, поэтому копия three остаётся ОДНА. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.min.js"
+  }
+}
+</script>
 <style>
   @font-face { font-family: 'pixel'; src: local('Courier New'); }
   * { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; touch-action: manipulation; }
@@ -629,6 +639,6 @@ body.short #questModal{padding:4px}
   </div>
 </div>
 
-<script type="module" src="main.js?v=159"></script>
+<script type="module" src="main.js?v=166"></script>
 </body>
 </html>

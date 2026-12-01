@@ -587,8 +587,8 @@ export function drawArcher(p, x, y, aimAngle, firing, time = 0, bowPull = 0, rec
     p.put(nockX - 2, by - 1 + tilt, COL.skinD);
     p.line(x + 8, y - 20 + breathe, nockX - 2, by + tilt, COL.skinD);
   }
-  // стрела на тетиве
-  if (!firing && !recoil) {
+  // руку чиним: стрела на тетиве видна только при натяжении, в покое её нет
+  if (!firing && !recoil && bowPull > 0.05) {
     const dx = Math.cos(aimAngle), dy = Math.sin(aimAngle);
     p.line(nockX, by + tilt, Math.round(nockX + dx * 16), Math.round(by + tilt + dy * 16), COL.woodD);
     p.put(Math.round(nockX + dx * 17), Math.round(by + tilt + dy * 17), COL.steel);
