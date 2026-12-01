@@ -3,6 +3,10 @@
 // дают больше золота/лута. Механики: рывок, призыв свиты, лечение от свиты,
 // щит-броня, ядовитый выдох.
 
+// Частота боссов: каждые 3 дня, начиная с 3-го.
+export const BOSS_FIRST_DAY = 3;
+export const BOSS_EVERY_DAYS = 3;
+
 export const BOSS_TYPES = {
   ogre: {
     id: 'ogre', name: 'ОГР-ГРОМИЛА', title: 'ОГР ИДЁТ!',
@@ -44,12 +48,14 @@ export const BOSS_TYPES = {
 };
 
 // какой босс на данном дне (циклично, чтобы все повидались)
+// Босс теперь каждые 3 дня: idx растёт на 1 за каждого босса, поэтому
+// типы идут по кругу без повторов подряд.
 export function bossForDay(day) {
   const order = ['ogre', 'troll', 'necro', 'warlord', 'dragonling'];
-  const idx = Math.floor((day - 5) / 5) % order.length;
-  return BOSS_TYPES[order[(idx + order.length) % order.length]];
+  const idx = Math.floor((day - BOSS_FIRST_DAY) / BOSS_EVERY_DAYS);
+  return BOSS_TYPES[order[((idx % order.length) + order.length) % order.length]];
 }
 
 export function isBossDay(day) {
-  return day >= 5 && day % 5 === 0;
+  return day >= BOSS_FIRST_DAY && (day - BOSS_FIRST_DAY) % BOSS_EVERY_DAYS === 0;
 }

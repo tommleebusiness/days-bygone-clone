@@ -9,37 +9,38 @@ export const BAL = {
   wavesPerDay: 5,               // волн в игровых сутках
   waveBreakSec: 3.0,            // пауза между волнами
   enemiesBase: 4,               // врагов в первой волне
-  enemiesPerDay: 1.6,           // +врагов за день (накопительно, округл.)
-  enemiesCap: 26,               // потолок численности волны (перф/читаемость)
+  enemiesPerDay: 2.0,           // +врагов за день (было 1.6)
+  enemiesCap: 32,               // потолок численности волны (было 26)
   enemyGapSec: 0.9,             // базовый интервал появления
-  enemyGapPerDay: 0.045,        // сжатие интервала за день (мин 0.45)
-  enemyGapMin: 0.45,
+  enemyGapPerDay: 0.05,         // сжатие интервала за день (мин 0.45)
+  enemyGapMin: 0.40,
 
   // --- Враги ---
+  // Сложность v4.5: круче рост HP/урона, меньше золота и сжатее интервал.
   enemyHp(day, waveInDay) {
-    const dayMult = Math.pow(1.55, day - 1);        // рост HP по дням
-    const waveMult = 1 + waveInDay * 0.15;          // лёгкий рост внутри дня
-    return Math.ceil(18 * dayMult * waveMult);
+    const dayMult = Math.pow(1.68, day - 1);        // было 1.55
+    const waveMult = 1 + waveInDay * 0.18;          // было 0.15
+    return Math.ceil(22 * dayMult * waveMult);      // было 18
   },
   enemySpeed(day) {           // px/сек (пиксельное поле 640 шириной)
-    return Math.min(68, 20 + day * 2.4);
+    return Math.min(74, 21 + day * 2.6);            // было 68 / 20+2.4
   },
   enemyGold(day, isBoss) {
-    const g = Math.ceil(6 * Math.pow(1.42, day - 1));
+    const g = Math.ceil(5 * Math.pow(1.38, day - 1));  // было 6 / 1.42
     return isBoss ? g * 12 : g;
   },
   enemyDmg(day) {             // урон по стене за контакт
-    return Math.ceil(4 * Math.pow(1.5, day - 1));
+    return Math.ceil(5 * Math.pow(1.56, day - 1));   // было 4 / 1.5
   },
   bossEveryWaves: 5,          // каждый 5-й день — босс-огр в конце дня
 
   // --- Замок ---
   castleHp: 100,
-  castleRegenPerDay: 15,      // ремонт между днями
+  castleRegenPerDay: 10,      // ремонт между днями (было 15)
 
   // --- Лучник ---
   bowBaseDmg: 8,
-  bowDmgPerLvl: 1.45,         // множитель урона за уровень
+  bowDmgPerLvl: 1.38,         // множитель урона за уровень (было 1.45 — игра была лёгкой)
   bowBaseCost: 12,
   bowCostGrowth: 1.38,
   fireRateBase: 1.6,          // выстрелов/сек
