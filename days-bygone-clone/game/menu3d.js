@@ -7,6 +7,8 @@
 // ============================================================
 
 import * as THREE from "./vendor/three/three.module.min.js";
+// Единый пост-пайплайн с боевым миром (тот же модуль и URL — один экземпляр в кеше).
+import { attachPostFX, makeRadialTexture } from "./gfx-post.js?v=4";
 
 const STONE = 0x8d8778, STONE_D = 0x625c50, ROOF = 0xa33a2c, WOOD = 0x5a4026;
 const flags = [];                 // флаги на башнях (анимируются в цикле)
@@ -35,10 +37,27 @@ export function initMenu3D(canvas, onReady) {
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x161022, 0.032);
+  // Свой фон сцены: с композером кадр становится непрозрачным (грейд пишет
+  // alpha=1), поэтому цвет неба задаём здесь, а не CSS-фоном канваса.
+  scene.background = new THREE.Color(0x0d0916);
 
   const camera = new THREE.PerspectiveCamera(46, (canvas.clientWidth || 640) / (canvas.clientHeight || 360), 0.1, 140);
   camera.position.set(7.6, 4.2, 7.6);
   camera.lookAt(0, 2.05, 0);
+
+  // ---- пост-обработка титульного экрана: лёгкий bloom на окнах/факелах/луны,
+  // плёночный грейд и FXAA — чтобы меню и бой выглядели одним фильмом.
+  // Если композер не поднялся — рисуем напрямую, сцена не ломается.
+  const postFX = attachPostFX(renderer, scene, camera, {
+    maxPixelRatio: 1.5,
+    bloom: { strength: 0.32, radius: 0.55, threshold: 0.85 },
+    grade: { uVig: 0.34, uSat: 1.05, uContrast: 1.04, uGrain: 0.010 },
+  });
+  // отладочный доступ (как window.__gfx в бою): замеры и скриншоты меню
+  window.__menuGfx = {
+    scene, camera, renderer, postFX,
+    snap: () => { if (postFX.enabled) postFX.render(); else renderer.render(scene, camera); return canvas.toDataURL('image/png'); },
+  };
 
   // ---- свет: холодная луна + тёплые факелы + подсветка снизу
   scene.add(new THREE.HemisphereLight(0x8fa0d8, 0x3a2a1e, 0.95));
@@ -127,12 +146,17 @@ export function initMenu3D(canvas, onReady) {
   );
   moon.position.set(5.5, 6.4, -11);
   scene.add(moon);
-  const halo = new THREE.Mesh(
-    new THREE.SphereGeometry(1.5, 20, 20),
-    new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.16 })
-  );
+  // мягкий ореол: спрайт с радиальным градиентом (камера облетает замок,
+  // поэтому плоскость должна всегда смотреть в камеру — Sprite сам билбордится).
+  // Сферический ореол давал ту же жёсткую кромку, что убрали в бою.
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    color: 0xffe6a8, map: makeRadialTexture(128, 0.05, 2.2),
+    transparent: true, opacity: 0.50, depthWrite: false, fog: false,
+    blending: THREE.AdditiveBlending,
+  }));
+  halo.scale.set(7.5, 7.5, 1);
   halo.position.copy(moon.position);
-  halo.position.y -= 0.15;
+  halo.position.z += 0.8;        // перед диском: свечение смягчает его кромку
   scene.add(halo);
 
   // ---- звёзды
@@ -145,13 +169,22 @@ export function initMenu3D(canvas, onReady) {
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
-    color: 0xcfd8ff, size: 0.09, transparent: true, opacity: 0.75, depthWrite: false,
+    color: 0xcfd8ff, size: 0.13, transparent: true, opacity: 0.85, depthWrite: false,
   }));
   scene.add(stars);
 
   let raf = 0, t = 0;
   const clock = new THREE.Clock();
   let dead = false;
+  // resize: канвас меню растягивается CSS-ом, renderer и композер — под него
+  const onResize = () => {
+    const w = canvas.clientWidth || 640, h = canvas.clientHeight || 360;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    postFX.resize?.(w, h);
+  };
+  addEventListener('resize', onResize);
 
   function loop() {
     if (dead) return;
@@ -175,7 +208,7 @@ export function initMenu3D(canvas, onReady) {
       flags[i].position.x += 0;               // держим на древке
     }
     stars.rotation.y = t * 0.006;
-    renderer.render(scene, camera);
+    if (postFX.enabled) postFX.render(); else renderer.render(scene, camera);
   }
   loop();
   onReady?.(true);
@@ -185,6 +218,8 @@ export function initMenu3D(canvas, onReady) {
     dispose() {
       dead = true;
       cancelAnimationFrame(raf);
+      removeEventListener('resize', onResize);
+      postFX.dispose?.();
       scene.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
         if (o.material) {

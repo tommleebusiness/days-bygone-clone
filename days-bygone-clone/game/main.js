@@ -84,11 +84,8 @@ const BOW = { x: ARCHER.x + 16, y: ARCHER.y - 16 }; // точка вылета �
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 // герой на 3D-риге: стоит на стене, ноги на (ARCHER.x, ARCHER.y)
-// ---------- 3D-слой врагов ----------
-const enemies3dCanvas = document.getElementById('enemies3d');
-// 3D-враги рисуются ВНУТРИ world3d (одна сцена/камера) — отдельный слой
-// больше не нужен: он давал рассинхрон позиций при растянутом мире.
-let enemies3d = null, enemies3dReady = false, enemies3dOff = true;
+// 3D-враги рисуются ВНУТРИ world3d (одна сцена/камера). Отдельный WebGL-слой
+// врагов удалён: он давал рассинхрон позиций при растянутом мире и плодил контексты.
 
 // ---------- 3D-мир осады (замок, земля, горы, лучник) ----------
 const world3dCanvas = document.getElementById('world3d');
@@ -106,14 +103,6 @@ function bootWorld3D() {
 }
 let enemyIdSeq = 0;
 const e3list = [];
-function bootEnemies3D() {
-  if (enemies3d || enemies3dOff || !enemies3dCanvas || !window.WebGLRenderingContext) return;
-  import('./enemies3d.js?v=7').then(m => {
-    enemies3d = m.initEnemies3D(enemies3dCanvas, W, H);
-    if (enemies3d) { enemies3dReady = true; fitScreen(); }
-    else enemies3dOff = true;
-  }).catch(() => { enemies3dOff = true; });
-}
 /** id, координаты и параметры врагов для 3D-слоя */
 function buildE3List() {
   e3list.length = 0;
@@ -166,15 +155,6 @@ function fitScreen() {
     world3dCanvas.style.left = '0px';
     world3dCanvas.style.top = '0px';
     world3d?.resize(availW, availH);
-  }
-  // 3D-слой врагов — ровно поверх игрового канваса
-  if (enemies3dCanvas) {
-    enemies3dCanvas.width = W; enemies3dCanvas.height = H;
-    enemies3dCanvas.style.width = cssW + 'px';
-    enemies3dCanvas.style.height = cssH + 'px';
-    enemies3dCanvas.style.left = Math.floor((availW - cssW) / 2) + 'px';
-    enemies3dCanvas.style.top = Math.floor((availH - cssH) / 2) + 'px';
-    enemies3d?.resize(cssW, cssH);
   }
 }
 // режим узкого экрана по ширине контейнера (работает и в тестах, и на телефонах)
@@ -2381,7 +2361,7 @@ function render(dt) {
   // список для 3D-слоя строим в начале кадра: _d3 должен быть выставлен
   // ДО 2D-прохода, чтобы 3D-врагов не рисовал и пиксельный painter
   // список 3D-врагов нужен, когда активен 3D-мир (враги рисуются в нём)
-  if (world3dReady || enemies3dReady) buildE3List();
+  if (world3dReady) buildE3List();
   else for (const e of enemies) e._d3 = false;
   clearFrame(frame);
 
@@ -2528,7 +2508,7 @@ function hideMenu3D() {
   if (!c || !window.WebGLRenderingContext) return;
   // ленивая загрузка: игра стартует сразу, 3D подключается следом
   setTimeout(() => {
-    import('./menu3d.js?v=1').then(m => {
+    import('./menu3d.js?v=4').then(m => {
       menu3d = m.initMenu3D(c, (ok) => { if (!ok) c.style.display = 'none'; });
     }).catch(() => { c.style.display = 'none'; });
   }, 80);
@@ -2980,7 +2960,7 @@ buildShop(); buildStructShop(); buildInventoryUI(); buildTree(); updateHud();
 window.__dbg = { state, enemies, arrows, fxs, weather, spawnBoss, bossForDay, audioState, sfx, musicScene,
   checkAchievements, dailyQuests, claimQuest, claimWeekly, questReadyCount, openQuests, renderQuests, e3list,
   ACHIEVEMENTS, CAMPAIGN, pickWeekly, ensureWeekly, campaignState, claimCampaign, saveGame,
-  e3: () => enemies3d, bootE3: bootEnemies3D, dmgPops,
+  dmgPops,
   w3: () => world3d, world3dReady: () => world3dReady, world3dOff: () => world3dOff, bootW3: bootWorld3D };
 // спрайты врагов и иконки предметов из Pixel Art Atlas (CC0) — грузим фоном, игра стартует сразу
 Promise.all([loadAtlas('assets/sprites/'), loadItemIcons('assets/items/')]).then(() => {
