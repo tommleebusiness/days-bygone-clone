@@ -9,8 +9,8 @@
 
 | Артефакт | Путь |
 |---|---|
-| AAB для Google Play | `dist/days-bygone-osada-v4.4.aab` |
-| APK для теста на телефоне | `dist/days-bygone-osada-v4.4.apk` |
+| AAB для Google Play | `dist/days-bygone-osada-v4.7.aab` |
+| APK для теста на телефоне | `dist/days-bygone-osada-v4.7.apk` |
 | Метаданные Google Play | `store/google/store-listing.md` |
 | Иконка 512×512 | `store/google/icon-512.png` |
 | Feature graphic 1024×500 | `store/google/feature-1024x500.png` |
@@ -28,8 +28,9 @@
 | **Инструкция сборки iOS** | **`store/apple/README-BUILD.md`** |
 | Политика конфиденциальности | `store/privacy-policy.md` |
 
-**Версия:** 4.4 (versionCode 28) — 3D-мир и враги, стрелы и цифры урона поверх
-слоёв, полная панель ХП, главы и задания, донат и реклама
+**Версия:** 4.7 (versionCode 31) — общая пост-обработка боя и меню (bloom,
+грейд, FXAA), жёстче баланс, боссы каждые 3 дня, читаемые карточки улучшений,
+GLB-витрина героя, донат и реклама
 
 ---
 
@@ -56,7 +57,7 @@
 
 ### Шаг 2. Загрузить AAB
 
-`Производство → Создать новую версию` → загрузить `dist/days-bygone-osada-v4.4.aab`
+`Производство → Создать новую версию` → загрузить `dist/days-bygone-osada-v4.7.aab`
 
 При первом релизе включите **Play App Signing** (Google переподпишет приложение
 своим ключом — ваш keystore остаётся для локальных сборок).
@@ -77,18 +78,24 @@
 
 ### Шаг 5. Приватность
 
-Опубликовать `store/privacy-policy.md` по публичному URL и указать в консоли.
-Быстрый способ: создать репозиторий GitHub Pages и положить туда файл.
+Политика уже опубликована и доступна по постоянной ссылке (GitHub Pages):
+
+**https://tommleebusiness.github.io/days-bygone-clone/privacy-policy.html**
+
+Указать эту ссылку в Play Console → «Политика конфиденциальности».
+Исходник: `privacy-policy.html` в корне репозитория (в рантайме не используется,
+это только веб-страница для консоли).
 
 ### Шаг 6. AdMob (для дохода с рекламы)
 
 1. Создать аккаунт на admob.google.com
 2. Добавить приложение → получить App ID и три Unit ID
-3. Заменить в коде:
+3. Заменить в коде — **актуальный чек-лист с точными строками:
+   `store/admob-ids.md`** (единый список всех мест замены для Android и iOS):
 
 | Что | Где заменить |
 |---|---|
-| App ID | `android/app/src/main/AndroidManifest.xml` → `APPLICATION_ID` |
+| App ID | `android/app/src/main/AndroidManifest.xml` → meta-data `APPLICATION_ID` |
 | Баннер | `AdsManager.java` → `UNIT_BANNER` |
 | Межстраничная | `AdsManager.java` → `UNIT_INTERSTITIAL` |
 | Rewarded | `AdsManager.java` → `UNIT_REWARDED` |
@@ -195,9 +202,9 @@
 
 ## ТЕСТИРОВАНИЕ ПЕРЕД ПУБЛИКАЦИЕЙ
 
-1. Установить `dist/days-bygone-osada-v4.4.apk` на телефон:
+1. Установить `dist/days-bygone-osada-v4.7.apk` на телефон:
    ```
-   adb install -r dist/days-bygone-osada-v4.4.apk
+   adb install -r dist/days-bygone-osada-v4.7.apk
    ```
 2. Открыть игру → кнопка «💎 Донат» → проверить, что цены загрузились
 3. Купить тестовый товар (в тестовом режиме Google списания не будет,

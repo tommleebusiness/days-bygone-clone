@@ -49,10 +49,11 @@ async function toggleKnight3D() {
   if (three.style.display === 'none') {
     three.style.display = 'block';
     doll.style.display = 'none';
-    if (!knight3d && !knight3dLoading) {
+    if (knight3d) { knight3d.resume?.(); }
+    else if (!knight3dLoading) {
       knight3dLoading = true;
       try {
-        const { initKnight3D } = await import("./knight3d.js?v=3");
+        const { initKnight3D } = await import("./knight3d.js?v=6");
         knight3d = initKnight3D(three, (ok) => {
           if (!ok) { // WebGL недоступен — вернуть 2D-куклу
             three.style.display = 'none'; doll.style.display = 'block';
@@ -64,6 +65,7 @@ async function toggleKnight3D() {
   } else {
     three.style.display = 'none';
     doll.style.display = 'block';
+    knight3d?.pause?.();
   }
 }
 // босс → спрайт из атласа (id босса совпадает с ключом темы не везде)
@@ -867,6 +869,43 @@ function buildShop() {
   }
   renderShop();
   buildStructShop();
+  ensureShopHint();
+}
+
+// ---------- подсказка горизонтальной прокрутки ленты ----------
+// Лента карточек шире экрана (13 карточек ≈ 1.3 ширины), а тонкий скроллбар
+// на телефоне виден только во время прокрутки. Шеврон «›» липнет к правому
+// краю (position:sticky; right:0) и гаснет, когда доскрутили до конца.
+// ВАЖНО: узел обязан быть ПОСЛЕДНИМ ребёнком #shop, иначе sticky не к чему
+// прилипать (карточки сооружений добавляются отдельной функцией — поэтому
+// ensureShopHint() зовётся и оттуда, appendChild переставляет узел в конец).
+function ensureShopHint() {
+  const shop = document.getElementById('shop');
+  if (!shop) return;
+  let hint = document.getElementById('shopHint');
+  if (!hint) {
+    hint = document.createElement('div');
+    hint.id = 'shopHint';
+    hint.textContent = '›';
+    hint.setAttribute('aria-hidden', 'true');
+  }
+  if (shop.lastElementChild !== hint) shop.appendChild(hint);
+  // узел ищем каждый раз внутри обработчика: buildShop() вызывается повторно
+  // (старт осады), innerHTML='' удаляет прежний шеврон — замыкание на старый
+  // узел оставляло индикатор видимым навсегда.
+  const updHint = () => {
+    const h = document.getElementById('shopHint');
+    if (!h) return;
+    const more = shop.scrollWidth - shop.clientWidth;
+    h.classList.toggle('end', more <= 4 || shop.scrollLeft >= more - 4);
+  };
+  shop._updHint = updHint;
+  if (!shop._hintBound) {
+    shop._hintBound = true;
+    shop.addEventListener('scroll', () => shop._updHint?.(), { passive: true });
+    addEventListener('resize', () => shop._updHint?.());
+  }
+  requestAnimationFrame(updHint);
 }
 
 function buy(def) {
@@ -907,6 +946,7 @@ function buildStructShop() {
     shop.appendChild(el);
   }
   renderStructShop();
+  ensureShopHint();          // шеврон должен остаться последним в ленте
 }
 function buyStruct(def) {
   if (!state.running) return;
@@ -1194,7 +1234,7 @@ function buildInventoryUI() {
       <button class="btn" id="invClose">ЗАКРЫТЬ</button>
     </div>
   </div>`;
-  bindTap(document.getElementById('invClose'), () => modal.style.display = 'none');
+  bindTap(document.getElementById('invClose'), () => { modal.style.display = 'none'; knight3d?.pause?.(); });
   bindTap(document.getElementById('invSellJunk'), sellJunk);
   bindTap(document.getElementById('invSellAll'), sellAll);
   document.querySelectorAll('.d2slot').forEach(el => {

@@ -24,23 +24,54 @@ export function initKnight3D(canvas, onReady) {
   renderer.setSize(canvas.clientWidth || 150, canvas.clientHeight || 240, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.45;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x0d0a08, 0.055);
+
+  // ---- окружение для металла ----
+  // Стальная броня в GLB — металл (metalness≈1). Без envMap металл рисуется
+  // почти чёрным: ему нечего отражать. Генерируем маленькую панораму-градиент
+  // (холодный верх / тёплый горизонт / тёмный низ) и прогоняем через PMREM.
+  let envRT = null;
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = 64; cv.height = 32;
+    const g2 = cv.getContext('2d');
+    const grd = g2.createLinearGradient(0, 0, 0, 32);
+    grd.addColorStop(0.0, '#4a5c88');    // холодное небо
+    grd.addColorStop(0.45, '#8a7256');   // тёплый горизонт
+    grd.addColorStop(0.75, '#3a2a20');   // земля
+    grd.addColorStop(1.0, '#15100c');
+    g2.fillStyle = grd; g2.fillRect(0, 0, 64, 32);
+    // пара «окон» с тёплым светом — даёт блики на шлеме и наплечниках
+    g2.fillStyle = '#ffd08a';
+    g2.fillRect(10, 10, 6, 5); g2.fillRect(40, 12, 5, 4);
+    const eq = new THREE.CanvasTexture(cv);
+    eq.mapping = THREE.EquirectangularReflectionMapping;
+    eq.colorSpace = THREE.SRGBColorSpace;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    envRT = pmrem.fromEquirectangular(eq);
+    scene.environment = envRT.texture;
+    eq.dispose(); pmrem.dispose();
+  } catch (e) { /* без окружения — просто чуть темнее металл */ }
   const camera = new THREE.PerspectiveCamera(35, (canvas.clientWidth || 150) / (canvas.clientHeight || 240), 0.1, 100);
   camera.position.set(0, 1.05, 4.2);
   camera.lookAt(0, 0.95, 0);
 
   // свет: тёплый ключ + холодный контровой (средневековая витрина)
-  scene.add(new THREE.HemisphereLight(0xffe2b0, 0x1a1428, 1.1));
+  scene.add(new THREE.HemisphereLight(0xffe2b0, 0x1a1428, 1.5));
   const key = new THREE.DirectionalLight(0xffd9a0, 2.2);
   key.position.set(3, 5, 4);
   key.castShadow = true;
   key.shadow.mapSize.set(512, 512);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0x88aaff, 1.6); rim.position.set(-3, 2, -3); scene.add(rim);
+  const rim = new THREE.DirectionalLight(0x88aaff, 1.9); rim.position.set(-3, 2, -3); scene.add(rim);
+  // фронтальный заполняющий: без него нагрудник и ноги уходят в чёрный силуэт
+  const fill = new THREE.DirectionalLight(0xa8bce8, 1.85); fill.position.set(0.2, 0.4, 4); scene.add(fill);
 
   // тёплое световое пятно-«факел» снизу (мерцает в цикле)
   const torch = new THREE.PointLight(0xffa040, 1.4, 6, 1.6);
@@ -58,7 +89,7 @@ export function initKnight3D(canvas, onReady) {
   // пол: принимает мягкую тень, почти невидим в тумане
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(6, 32),
-    new THREE.ShadowMaterial({ opacity: 0.45 })
+    new THREE.ShadowMaterial({ opacity: 0.62 })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.001;
@@ -83,9 +114,10 @@ export function initKnight3D(canvas, onReady) {
   }));
   scene.add(dust);
 
-  let mixer = null, clip = null, raf = 0;
+  let mixer = null, clip = null, raf = 0, paused = false;
   let center = new THREE.Vector3(0, 0.2, 0), dist = 1.2;
   const clock = new THREE.Clock();
+  window.__knight3dFrames = 0;      // счётчик кадров: видно, крутится цикл или стоит
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
@@ -132,8 +164,20 @@ export function initKnight3D(canvas, onReady) {
       const bsize = new THREE.Vector3(); bbox.getSize(bsize);
       const knightH = Math.max(size.y, 0.2);
       // лук примерно по пояс-грудь герою
-      const k = (knightH * 0.55) / Math.max(bsize.y, 0.01);
+      const k = (knightH * 0.5) / Math.max(bsize.y, 0.01);
       bow.scale.setScalar(k);
+
+      // Kenney-модель идёт unlit (MeshBasicMaterial): в сцене она «сияет»
+      // и перетягивает внимание. Переводим в PBR — цвет тот же, но читается свет.
+      bow.traverse((o) => {
+        if (o.isMesh && o.material && o.material.isMeshBasicMaterial) {
+          const m = o.material;
+          o.material = new THREE.MeshStandardMaterial({
+            color: m.color, map: m.map || null, roughness: 0.62, metalness: 0.12,
+          });
+          m.dispose();
+        }
+      });
 
       let hand = null;
       model.traverse((o) => {
@@ -161,7 +205,9 @@ export function initKnight3D(canvas, onReady) {
 
   let angle = 0;
   function loop() {
+    if (paused) { raf = 0; return; }
     raf = requestAnimationFrame(loop);
+    window.__knight3dFrames++;
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
     if (mixer) mixer.update(dt);
@@ -195,6 +241,20 @@ export function initKnight3D(canvas, onReady) {
       if (found && found !== clip) { clip = found; mixer.clipAction(clip).reset().play(); }
       else if (a) mixer.clipAction(a).reset().play();
     },
-    dispose() { cancelAnimationFrame(raf); mixer?.stopAllAction(); renderer.dispose(); },
+    dispose() { cancelAnimationFrame(raf); mixer?.stopAllAction(); envRT?.dispose?.(); renderer.dispose(); },
+    /** остановить цикл, когда витрину скрыли: не жжём GPU и батарею */
+    pause() {
+      if (paused) return;
+      paused = true;
+      cancelAnimationFrame(raf); raf = 0;
+    },
+    /** продолжить цикл при повторном показе витрины */
+    resume() {
+      if (!paused) return;
+      paused = false;
+      clock.getDelta();                 // сбросить накопленное время, чтобы не было рывка
+      loop();
+    },
+    isPaused: () => paused,
   };
 }
