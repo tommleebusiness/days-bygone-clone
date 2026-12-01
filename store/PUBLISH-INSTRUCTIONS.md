@@ -9,8 +9,8 @@
 
 | Артефакт | Путь |
 |---|---|
-| AAB для Google Play | `dist/days-bygone-osada-v4.7.aab` |
-| APK для теста на телефоне | `dist/days-bygone-osada-v4.7.apk` |
+| AAB для Google Play | `dist/days-bygone-osada-v4.8.aab` |
+| APK для теста на телефоне | `dist/days-bygone-osada-v4.8.apk` |
 | Метаданные Google Play | `store/google/store-listing.md` |
 | Иконка 512×512 | `store/google/icon-512.png` |
 | Feature graphic 1024×500 | `store/google/feature-1024x500.png` |
@@ -28,7 +28,7 @@
 | **Инструкция сборки iOS** | **`store/apple/README-BUILD.md`** |
 | Политика конфиденциальности | `store/privacy-policy.md` |
 
-**Версия:** 4.7 (versionCode 31) — общая пост-обработка боя и меню (bloom,
+**Версия:** 4.8 (versionCode 32) — общая пост-обработка боя и меню (bloom,
 грейд, FXAA), жёстче баланс, боссы каждые 3 дня, читаемые карточки улучшений,
 GLB-витрина героя, донат и реклама
 
@@ -57,7 +57,7 @@ GLB-витрина героя, донат и реклама
 
 ### Шаг 2. Загрузить AAB
 
-`Производство → Создать новую версию` → загрузить `dist/days-bygone-osada-v4.7.aab`
+`Производство → Создать новую версию` → загрузить `dist/days-bygone-osada-v4.8.aab`
 
 При первом релизе включите **Play App Signing** (Google переподпишет приложение
 своим ключом — ваш keystore остаётся для локальных сборок).
@@ -202,9 +202,9 @@ GLB-витрина героя, донат и реклама
 
 ## ТЕСТИРОВАНИЕ ПЕРЕД ПУБЛИКАЦИЕЙ
 
-1. Установить `dist/days-bygone-osada-v4.7.apk` на телефон:
+1. Установить `dist/days-bygone-osada-v4.8.apk` на телефон:
    ```
-   adb install -r dist/days-bygone-osada-v4.7.apk
+   adb install -r dist/days-bygone-osada-v4.8.apk
    ```
 2. Открыть игру → кнопка «💎 Донат» → проверить, что цены загрузились
 3. Купить тестовый товар (в тестовом режиме Google списания не будет,
